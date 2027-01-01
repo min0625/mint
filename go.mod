@@ -1,6 +1,6 @@
 module github.com/min0625/mint
 
-go 1.26.4
+go 1.27.5
 
 require (
 	github.com/spf13/cobra v1.10.2

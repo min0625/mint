@@ -1,4 +1,4 @@
-# Mint — AI Agent Instructions
+# Agent Guidelines
 
 Mint is a minimalist LLM-powered translation CLI written in Go.
 See [README.md](./README.md) for full project overview.
@@ -12,7 +12,7 @@ in [README.md](./README.md). The install scripts live at [script/install.sh](./s
 For local development, build from source with `make build` (see below) or:
 
 ```bash
-go install github.com/min0625/mint/cmd/mint@latest   # Go 1.26.4+; binary → $GOPATH/bin
+go install github.com/min0625/mint/cmd/mint@latest   # Go 1.27.5+; binary → $GOPATH/bin
 ```
 
 ## Build & Test Commands
@@ -28,16 +28,53 @@ make check-tidy   # verify go.mod/go.sum are tidy
 make release-snapshot  # goreleaser release --snapshot --clean (test release locally)
 ```
 
-Tool versions are pinned in [mise.toml](./mise.toml) (Go 1.26.4, golangci-lint 2.13.1, goreleaser 2.16.0, prek 0.4.6).
+Tool versions are pinned in [mise.toml](./mise.toml) (Go, golangci-lint, gitleaks, goreleaser and prek).
 Run `mise install` to set up the exact toolchain. [.pre-commit-config.yaml](./.pre-commit-config.yaml)
 is the single source of truth for what gets checked: `prek` runs it on `git commit` (staged files),
 and `make check` runs the same hooks over **all** tracked files, which is what CI runs. `check-tidy`,
 `lint` and `test` are hooks in there too — `make check` must never be used as a hook entry, since it
 runs prek and would recurse. The hygiene checks come from `repo: builtin` — prek's own Rust
 implementations, versioned with prek itself rather than a `rev:` pin, and unreadable by upstream
-`pre-commit`. The `gitleaks` hook only scans *staged* changes, so it is a no-op in CI by design —
-a local commit-time guard, not a CI secret scan — GitHub secret scanning push
-protection is the server-side net.
+`pre-commit`. The `gitleaks` hook scans only *staged* changes, so it always passes in CI; the
+`gitleaks-history` hook scans the commits already made, which is what CI can see. GitHub secret
+scanning push protection is the server-side net.
+
+`mise.lock` holds the checksums. To upgrade a tool, change its version in `mise.toml`, run
+`mise lock`, and commit both files; CI installs with `--locked` and fails if they disagree. For Go,
+change the `go` directive in `go.mod` too: Mint is a tool, so it supports only the Go version that
+builds the releases. Dependabot does not cover mise, so these upgrades are manual.
+
+`min_version` in `mise.toml` is the oldest mise release that reads the format of `mise.lock`;
+older releases install tools without checking the checksums. Raise it when
+`mise lock --upgrade` moves the file to a newer format.
+
+Install the tools that hooks need with mise, so that CI caches them. CI does not cache remote
+hook repositories.
+
+Do not edit files until a commit finishes: prek takes unstaged edits out of the working tree while
+the hooks run, and an edit saved in that time can be lost for good. If a commit was killed and
+unstaged edits are missing, restore them with `git apply ~/.cache/prek/patches/<file>.patch`.
+
+## CI
+
+- `.github/workflows/check.yml`: `make check` on pull requests and `main` (the `main` run fills the
+  Go cache that pull requests read)
+- `.github/workflows/coverage.yml`: `make cover` and Codecov upload on pull requests, `main` and
+  `v*` tags (needs the `CODECOV_TOKEN` secret)
+- `.github/workflows/codeql.yml`: CodeQL analysis for Go and the workflow files
+- `.github/workflows/verify-lockfile.yml`: `actions.lock` verification on pull requests and `main`
+- `release.yml`, `publish-pypi.yml` and `publish-npm.yml`: see [Distribution](#distribution)
+
+After changing any `uses:`, or adding or renaming a workflow, run `gh actions-lock` and commit
+`.github/workflows/actions.lock`; never edit that file by hand. It needs `gh auth login`. The
+dev container installs it; elsewhere, run `gh extension install github/gh-actions-lock` once.
+
+Dependabot (`.github/dependabot.yml`) opens monthly pull requests for action updates: one for
+all minor and patch updates, and one for each major update. Each also updates `actions.lock`.
+
+Before opening or updating a PR, run `make check NEW_FROM_REV=origin/main`, the same check as CI:
+the git hooks lint only the files changed in each commit, while CI lints every file changed in the
+PR.
 
 ## Distribution
 
@@ -103,7 +140,7 @@ bin/mint                             # compiled binary (gitignored)
 - **Unix philosophy** — do one thing well; composable with `grep`, `sed`, `xargs`, etc.
 - **No unnecessary dependencies** — keep `go.mod` minimal.
 - Lint is checked only for *new* violations (`--new-from-rev=$(NEW_FROM_REV)`, default `HEAD`; CI passes
-  the PR base branch). `make lint` and `make fix` hard-fail if that revision does not resolve (shared
+  `HEAD^`, which is `main` before the change). `make lint` and `make fix` hard-fail if that revision does not resolve (shared
   `check-rev` guard). `golangci-lint` itself fails closed there — it warns, reports every issue in the
   repo, and exits 1 — so the guard buys a readable error, not safety. The pre-commit hook already runs
   lint on every commit, so running it by hand is only needed to re-check a different rev.

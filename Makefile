@@ -1,5 +1,5 @@
-# Leading "v" is stripped to match goreleaser's {{.Version}}, so `mint --version`
-# prints the same string for local builds and released binaries.
+# Strip the leading "v" like GoReleaser's {{.Version}}, so that `mint --version` prints the same
+# string for local builds and released binaries.
 VERSION ?= $(shell (git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD) | sed 's/^v//')
 COMMIT ?= $(shell git rev-parse HEAD)
 LDFLAGS ?= -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)
@@ -10,17 +10,15 @@ build:
 	mkdir -p ./bin/
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o ./bin/ ./cmd/mint
 
-# An unresolvable rev is not silent: golangci-lint warns, reports every issue, and
-# exits 1. This guard is for the message, not the exit code.
+# golangci-lint also fails on an unknown revision, but it reports every issue in the repository. This
+# guard gives a clear message instead.
 .PHONY: check-rev
 check-rev:
 	@git rev-parse --verify --quiet '$(NEW_FROM_REV)^{commit}' >/dev/null || \
 		{ echo "NEW_FROM_REV=$(NEW_FROM_REV) is not a valid revision" >&2; exit 1; }
 
-# Tidy first: a stale go.mod fails typecheck, which is reported past --new-from-rev
-# while every other linter falls silent -- so --fix would quietly repair nothing.
-# Tidy again after: exptostd rewrites x/exp imports to stdlib and strips a require.
-# The closing lint reports whatever --fix could not repair.
+# Tidy first: a stale go.mod fails the type check, and then --fix repairs nothing. Tidy again after:
+# exptostd can replace the last x/exp import. The final lint reports what --fix could not repair.
 .PHONY: fix
 fix: check-rev
 	go mod tidy
@@ -50,10 +48,7 @@ cover-html: cover
 check-tidy:
 	go mod tidy -diff
 
-# The full gate: every hook in .pre-commit-config.yaml -- check-tidy, lint and test
-# included -- over every tracked file, i.e. what `git commit` runs but repo-wide.
-# NEW_FROM_REV on the command line reaches the nested `make lint` via MAKEFLAGS;
-# without it lint falls back to HEAD and reports nothing on CI's clean checkout.
+# NEW_FROM_REV given on the command line reaches the `make lint` hook through MAKEFLAGS.
 .PHONY: check
 check:
 	prek run --all-files --show-diff-on-failure
