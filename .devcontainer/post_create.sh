@@ -24,8 +24,12 @@ mise exec -- prek install --allow-missing-config
 mise use -g gh
 mise exec -- gh extension install github/gh-actions-lock
 
+# Global, not in mise.toml: general tools whose versions the project does not pin. node and python run
+# the packaging scripts, and uv installs Serena.
+mise use -g node python uv
+
 # The hooks in .claude/ and .github/hooks/ and the MCP server in .vscode/mcp.json need Serena.
-uv tool install -p 3.13 serena-agent
+mise exec -- uv tool install -p 3.13 serena-agent
 
 # Optional per-user steps, not in version control. Keep them last, so that they can use and override
 # everything above.
