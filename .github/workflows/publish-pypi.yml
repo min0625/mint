@@ -1,7 +1,6 @@
 name: Publish to PyPI
 
 on:
-  # Listen for goreleaser workflow completion
   workflow_run:
     workflows: ["Release"]
     types: [completed]
@@ -13,32 +12,29 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write   # For PyPI Trusted Publisher (OIDC)
+      id-token: write # PyPI Trusted Publisher (OIDC)
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
         with:
-          # Check out the released tag (workflow_run head_branch is the tag
-          # name), not main HEAD, so the packaging scripts and README match
-          # the release being published.
+          # The released tag, not main, so that the packaging scripts and README match the release.
           ref: ${{ github.event.workflow_run.head_branch }}
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.12"
 
-      # Get the version tag from goreleaser output
       - name: Get release version
         id: version
         env:
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           VERSION="$HEAD_BRANCH"
-          # head_branch is the tag name for tag events, e.g. v1.2.3
+          # For workflow_run, head_branch is the tag name, e.g. v1.2.3.
           echo "tag=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
 
-      # Download platform-specific binary archives from GitHub Releases
       - name: Download release archives
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -48,7 +44,6 @@ jobs:
           gh release download "$TAG" --repo ${{ github.repository }} --dir dist \
             --pattern "mint_*.tar.gz" --pattern "mint_*.zip"
 
-      # Assemble wheels
       - name: Build platform wheels
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -58,9 +53,8 @@ jobs:
             --dist-dir dist \
             --out-dir dist/wheels
 
-      # Upload to PyPI (using OIDC Trusted Publisher, no manual token management needed)
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           packages-dir: dist/wheels/
           skip-existing: true

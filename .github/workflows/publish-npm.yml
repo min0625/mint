@@ -15,20 +15,19 @@ jobs:
       id-token: write
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
         with:
-          # Check out the released tag (workflow_run head_branch is the tag
-          # name), not main HEAD, so the packaging scripts and README match
-          # the release being published.
+          # The released tag, not main, so that the packaging scripts and README match the release.
           ref: ${{ github.event.workflow_run.head_branch }}
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.12"
 
@@ -37,7 +36,7 @@ jobs:
         env:
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
-          # When triggered by workflow_run, head_branch is the tag name, e.g. v1.2.3
+          # For workflow_run, head_branch is the tag name, e.g. v1.2.3.
           TAG="$HEAD_BRANCH"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
